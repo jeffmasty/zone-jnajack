@@ -24,7 +24,7 @@ import lombok.Getter;
     Once started the client will connect to Jack and call lifecycle events:
     {@link #initialize()} and {@link #makeConnections()} */
 public abstract class ZoneJackClient extends Thread
-    implements JackProcessCallback, JackShutdownCallback {
+		implements JackProcessCallback, JackShutdownCallback /* , ZoneClient */ {
 
 	enum Status { NEW, INITIALISING, ACTIVE, CLOSING, TERMINATED, OVERDUBBED }
     static final EnumSet<JackOptions> OPTIONS = EnumSet.of(JackOptions.JackNoStartServer);
@@ -85,14 +85,14 @@ public abstract class ZoneJackClient extends Thread
         	jackclient = jack.openClient(clientName, OPTIONS, STATUS);
         	requests = new JackRequests(this);
             initialize();
-            Thread.sleep(1);
+            // Thread.sleep(1);
 	        if (state.compareAndSet(Status.INITIALISING, Status.ACTIVE)) {
                 jackclient.setProcessCallback(this);
                 jackclient.onShutdown(this);
                 jackclient.activate();
                 makeConnections();
 		        while (state.get() == Status.ACTIVE)
-		            Thread.sleep(251);
+		            Thread.sleep(241);
 	        }
         } catch (Exception e) {
         	RTLogger.warn(this, e);

@@ -18,6 +18,7 @@ import judahzone.api.AudioEngine.Connect;
 import judahzone.api.AudioEngine.Query;
 import judahzone.api.AudioEngine.Request;
 import judahzone.api.AudioEngine.Type;
+import judahzone.api.AudioEngine.Wrapper;
 import judahzone.util.RTLogger;
 import judahzone.util.Threads;
 
@@ -37,16 +38,7 @@ public class JackRequests extends ArrayList<Object> {
     			zone.registerPort(req);
     		}
     		else if (o instanceof Connect con) {
-//    			JackPortType type = portsTypeToJack(con.type());
-//    			EnumSet<JackPortFlags> flags = portsIOToJack(con.io());
     			connect(((JackPort)con.localPort().port()).getName(), con.regEx(), con);
-//
-//    			String[] regex =  Jack.getInstance().getPorts(jackclient, con.regEx(), type, flags);
-//    			if (regex.length == 0)
-//    				RTLogger.warn(this, "Nothing: " + con.regEx() + " -- " + con);
-//    			else
-//	    			for (String name : regex)
-//	    				connect(con.localPort().name(), name, con);
     		} else if (o instanceof Query query) {
     			JackPortType type = portsTypeToJack(query.type());
     			EnumSet<JackPortFlags> flags = portsIOToJack(query.dir());
@@ -59,8 +51,13 @@ public class JackRequests extends ArrayList<Object> {
 						query.type() == judahzone.api.AudioEngine.Type.AUDIO ? ports : null,
 						query.type() == judahzone.api.AudioEngine.Type.MIDI ? ports : null));
 
-    		} else if (o instanceof JackPort p) { // unregister
-    			jackclient.unregisterPort(p);
+    		} else if (o instanceof Wrapper p) {
+    			JackPort port = (JackPort)p.port();
+    			boolean audio = port.getType() == JackPortType.AUDIO;
+    			String source = audio ? p.name() : port.getName();
+    			String destination = audio ? port.getName() : p.name();
+    			Jack.getInstance().disconnect(jackclient, source, destination);
+    			jackclient.unregisterPort(port);
     		}
 		} catch (JackException e) {
 			RTLogger.warn(o.toString(), e);
@@ -77,12 +74,36 @@ public class JackRequests extends ArrayList<Object> {
 
 	private void connect(String source, String destination, Connect con)
 			throws JackException {
-		RTLogger.debug(this, "connecting " + source + " to " + destination);
 
-		if (con.type() == Type.MIDI)
-			Jack.getInstance().connect(jackclient, source, destination);
+		if (source == null || destination == null) {
+			RTLogger.log(this, "Skipping connect from " + source + " to " + destination);
+			return;
+		}
+		RTLogger.debug(this, "connecting " + source + " to " + destination);
+		if (con.type() == Type.MIDI) {
+			try {
+				Jack.getInstance().connect(jackclient, source, destination);
+			} catch (JackException e) {
+    			String[] regex =  Jack.getInstance().getPorts(jackclient, destination, JackPortType.MIDI, JackHelper.INS);
+    			if (regex.length == 0)
+    				throw new JackException("Nothing: " + destination + " -- " + con);
+    			Jack.getInstance().connect(jackclient, source, regex[0]);
+			}
+		}
 		else
-			Jack.getInstance().connect(jackclient, destination, source);
+			try {
+				Jack.getInstance().connect(jackclient, destination, source);
+			} catch (JackException e) {
+    			String[] regex =  Jack.getInstance().getPorts(jackclient, destination, JackPortType.AUDIO, JackHelper.OUTS);
+    			if (regex.length == 0)
+    				throw new JackException("Nothing: " + destination + " -- " + con);
+    			for (int i = 0; i < regex.length; i++) {
+    				if (regex[i].contains("right") && source.contains("right"))
+						Jack.getInstance().connect(jackclient, regex[i], source);
+					if (regex[i].contains("left") && source.contains("left"))
+						Jack.getInstance().connect(jackclient, regex[i], source);
+    			}
+			}
 		if (con.callback() != null)
 			Threads.execute(() -> con.callback().connected(con));
 	}

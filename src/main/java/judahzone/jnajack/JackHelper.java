@@ -57,7 +57,7 @@ public class JackHelper implements AudioEngine.Provider, AudioEngine.PortData {
 			try {
 				boolean ok = latch.await(1000, TimeUnit.MILLISECONDS);
 				if (!ok)
-					System.err.println("JackHelper: timeout waiting for port queries");
+					RTLogger.warn(this, "timeout waiting for port queries");
 				consumer.queried(List.copyOf(audio), List.copyOf(midi));
 			} catch (InterruptedException e) {
 				Thread.currentThread().interrupt();
@@ -77,12 +77,9 @@ public class JackHelper implements AudioEngine.Provider, AudioEngine.PortData {
 	/** Route unregister request to appropriate client. */
 	@Override
 	public void unregister(Request req, Wrapper port) {
-		JackPort p = (JackPort)port.port();
-
-
 		ZoneJackClient target =
 			req.type() == AudioEngine.Type.MIDI ? midiClient : audioClient;
-		target.getRequests().add(p);
+		target.getRequests().add(port);
 	}
 
 	/** Route connect request to appropriate client. */
@@ -153,6 +150,10 @@ public class JackHelper implements AudioEngine.Provider, AudioEngine.PortData {
     			Jack.getInstance().connect(jackclient, jack.getName(), portName);
     	}
 		else {
+			if (portName == null) {
+				RTLogger.warn(this, "no external audio ... for " + jack.getName());
+				return;
+			}
 	    	RTLogger.debug(this, "connect audio ... " + portName + " to " + jack.getName());
 			Jack.getInstance().connect(jackclient, portName, jack.getName());
 		}

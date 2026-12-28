@@ -21,12 +21,12 @@ public class BasicPlayer implements PlayAudio {
 	private static final int N_FRAMES = Constants.bufSize();
 
 	protected final AtomicInteger tapeCounter = new AtomicInteger(0);
-	@Getter protected volatile boolean playing;              // make visibility safe across threads
+	protected volatile boolean playing;              // make visibility safe across threads
 	protected Recording recording = new Recording();
 	protected Asset asset;
 	protected File file;
 	@Setter protected float amp = 0.5f;
-	@Setter protected Type type = Type.ONE_SHOT;
+	@Setter protected boolean loop = false;
 	@Setter protected Played played;
 
 	@Override public void play(boolean onOrOff) {
@@ -45,12 +45,8 @@ public class BasicPlayer implements PlayAudio {
 		return file.getName().replace(".wav", "");
 	}
 
-	@Override public final int getLength() {
-		return recording.size();
-	}
-
 	@Override public final float seconds() {
-		return getLength() / Constants.fps();
+		return recording.size() / Constants.fps();
 	}
 
 	@Override public final void rewind() {
@@ -100,7 +96,8 @@ public class BasicPlayer implements PlayAudio {
 	    // If we've run past the end, reset and respect ONE_SHOT/LOOP semantics.
 	    if (frame >= frames) {
 	    	rewind();
-	        if (type == Type.ONE_SHOT) {
+
+	        if (!loop) {
 	            playing = false;
 	            if (played != null) {
 	            	played.playState();
@@ -120,7 +117,7 @@ public class BasicPlayer implements PlayAudio {
 	    // After playing the frame, if it was the last frame prepare wrapping/stopping
 	    if (frame + 1 >= frames) {
 	        tapeCounter.set(0);
-	        if (type == Type.ONE_SHOT) {
+	        if (!loop) {
 	            playing = false;
 	            if (played != null)
 	            	played.playState();
@@ -132,5 +129,6 @@ public class BasicPlayer implements PlayAudio {
 	        played.setHead(((long) frame) * N_FRAMES);
 
 	}
+
 
 }
